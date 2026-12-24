@@ -329,6 +329,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:0;box
 select.pinned{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
 .credit{text-align:center;color:var(--muted);font-size:.78rem;line-height:1.5;margin:22px auto 6px;max-width:300px;background:var(--bg);border-radius:12px;padding:8px 12px;position:relative}.credit b{color:var(--ink);font-weight:700}
 .rules summary{cursor:pointer;list-style:none}.rules summary::-webkit-details-marker{display:none}.rules summary:after{content:'+';float:right;font-weight:700;color:var(--muted)}.rules[open] summary:after{content:'\2212'}.rules ul{margin:10px 0 0;padding-left:18px;font-size:.92rem;line-height:1.45}.rules li{margin:0 0 7px}
+.btn.danger{border-color:var(--bad);color:var(--bad)}
 </style>
 </head>
 <body>
@@ -916,6 +917,12 @@ const Demo = {
       save(); return {ok:true, rev:+ex.rev, mrev:ex.mrev, sync};
     }
     if(p.action === 'deleteTorneo'){ d.tornei = d.tornei.filter(o => o.id !== p.id); save(); return {ok:true}; }
+    if(p.action === 'resetData'){
+      if(p.conferma !== 'CANCELLA') return {ok:false, error:'conferma mancante'};
+      d.serate = []; d.presenze = []; d.partite = []; d.riposi = []; d.tornei = [];
+      if(p.scope === 'tutto') d.soci = [];
+      save(); return {ok:true, scope:p.scope === 'tutto' ? 'tutto' : 'dati'};
+    }
     return {ok:false, error:'azione sconosciuta'};
   }
 };
@@ -1792,7 +1799,12 @@ function renderSoci(){
       '<details style="margin-top:14px"><summary>Aggiungi più player insieme</summary><label for="sMany" style="margin-top:8px">Un nome per riga</label><textarea id="sMany" placeholder="Mario Rossi&#10;Luca Bianchi" spellcheck="false"></textarea>' +
       '<button class="btn primary small" data-act="addMany" type="button" style="margin-top:8px">Aggiungi tutti</button></details>';
   }
-  box.innerHTML = h + '</div>';
+  h += '</div>';
+  if(admin) h += '<div class="card"><h2>Pulizia dati</h2><p class="sub">Per ripartire da zero dopo le prove. L\'operazione non si può annullare. I gestori non vengono toccati.</p>' +
+    '<div class="row"><button class="btn" type="button" data-act="resetData" data-scope="dati">Cancella serate, tornei e partite</button></div>' +
+    '<p class="small-t" style="margin:6px 0 12px">I player restano nell\'elenco.</p>' +
+    '<div class="row"><button class="btn danger" type="button" data-act="resetData" data-scope="tutto">Cancella tutto, compresi i player</button></div></div>';
+  box.innerHTML = h;
 }
 
 /* ---------- eventi ---------- */
@@ -1871,6 +1883,21 @@ document.addEventListener('click', async e => {
     const r = await write({action:'addSoci', nomi});
     if(r.ok){ await loadAll(); toast('Aggiunti ' + r.aggiunti + ' player' + (r.esistenti ? ' (' + r.esistenti + ' erano già presenti)' : '') + '.', 'ok'); render(); }
     else toast('Non riesco ad aggiungere: ' + (r.error || ''), 'err');
+    return;
+  }
+  if(act === 'resetData'){
+    const all = t.dataset.scope === 'tutto';
+    const msg = all ? 'Verranno cancellati TUTTI i dati: serate, tornei, partite e anche i player. Non si può annullare.\n\nPer confermare scrivi CANCELLA.'
+      : 'Verranno cancellate tutte le serate, i tornei e le partite. I player restano. Non si può annullare.\n\nPer confermare scrivi CANCELLA.';
+    const w = window.prompt(msg, '');
+    if(w === null) return;
+    if(w.trim().toUpperCase() !== 'CANCELLA'){ toast('Parola non corretta: non è stato cancellato nulla.', 'warn'); return; }
+    const r = await write({action:'resetData', scope:all ? 'tutto' : 'dati', conferma:'CANCELLA'});
+    if(r.ok){
+      night = null; draft = null; pe = null; ME = null; tn.id = null; tn.T = null; tn.form = null;
+      await loadAll(); pickNight(); render(); window.scrollTo(0, 0);
+      toast(all ? 'Tutti i dati sono stati cancellati.' : 'Serate, tornei e partite cancellati.', 'ok');
+    } else toast('Non riesco a cancellare: ' + (r.error || ''), 'err');
     return;
   }
   if(act === 'createNight'){ await createNight(); return; }
